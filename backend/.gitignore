@@ -1,0 +1,33 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+
+# Environment variables
+.env
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ML artifacts
+*.pkl
+*.joblib
+models/
+
+# Uploaded datasets
+uploads/
+data/
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log

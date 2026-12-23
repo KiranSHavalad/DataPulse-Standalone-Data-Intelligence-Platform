@@ -1,0 +1,16 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+pydantic-settings
+python-dotenv
+python-multipart
+pandas
+numpy
+openpyxl
+scikit-learn
+xgboost
+pytest
+httpx
+alembic
