@@ -2,11 +2,11 @@
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-
+from app.api.analyses import router as analyses_router
 from app.core.config import settings
 from app.database.session import engine
 from app.api.datasets import router as datasets_router
-
+from app.api.cleaning import router as cleaning_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -14,6 +14,15 @@ app = FastAPI(
     description="Enterprise Data Quality and Intelligence Platform"
 )
 
+
+app.include_router(
+    analyses_router,
+    prefix=settings.API_V1_PREFIX
+)
+app.include_router(
+    cleaning_router,
+    prefix=settings.API_V1_PREFIX
+)
 
 app.include_router(
     datasets_router,

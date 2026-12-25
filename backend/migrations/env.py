@@ -6,7 +6,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import settings
 from app.database.base import Base
-# import app.models  # Registers all model classes with Base.metadata
+import app.models  # Registers all model classes with Base.metadata
 
 
 config = context.config
