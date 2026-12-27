@@ -19,7 +19,7 @@ htmlcov/
 # ML artifacts
 *.pkl
 *.joblib
-models/
+/models/
 
 # Uploaded datasets
 uploads/

@@ -41,3 +41,23 @@ class ModelQueryService:
         return db.query(TrainedModel).filter(
             TrainedModel.id == model_id
         ).first()
+
+    @staticmethod
+    def list_versions(
+        db: Session,
+        model: TrainedModel,
+        skip: int = 0,
+        limit: int = 20,
+    ) -> tuple[int, list[TrainedModel]]:
+        query = db.query(TrainedModel).filter(
+            TrainedModel.dataset_id == model.dataset_id,
+            TrainedModel.model_name == model.model_name,
+        )
+        total = query.count()
+        items = (
+            query.order_by(TrainedModel.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+        return total, items

@@ -5,6 +5,8 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
+from sklearn.dummy import DummyRegressor
+from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -60,7 +62,7 @@ def create_random_forest_pipeline():
     return model, df
 
 
-def test_random_forest_explainability():
+def test_random_forest_explainability_is_not_reported_as_local():
     model, df = create_random_forest_pipeline()
 
     predictions = model.predict(df.iloc[:2])
@@ -71,32 +73,28 @@ def test_random_forest_explainability():
         predicted_values=predictions,
     )
 
-    assert explanations is not None
-    assert len(explanations) == 2
-
-    for explanation in explanations:
-        assert explanation["method"] == "random_forest_feature_importance"
-        assert explanation["explained_class"] in ["Yes", "No"]
-        assert explanation["base_value"] is None
-        assert explanation["decision_score"] is None
-        assert len(explanation["feature_contributions"]) == 3
-
-
-def test_random_forest_feature_importance_is_ranked():
-    model, df = create_random_forest_pipeline()
-
-    predictions = model.predict(df.iloc[:1])
-
-    explanations = ModelExplainabilityService.explain_predictions(
-        model=model,
-        df=df.iloc[:1],
-        predicted_values=predictions,
+    assert explanations is None
+    global_importance = (
+        ModelExplainabilityService.global_feature_importance(model)
+    )
+    assert global_importance is not None
+    assert global_importance["method"] == (
+        "random_forest_impurity_importance"
+    )
+    assert "not an individual prediction contribution" in (
+        global_importance["interpretation"]
     )
 
-    contributions = explanations[0]["feature_contributions"]
 
+def test_random_forest_global_importance_is_ranked():
+    model, df = create_random_forest_pipeline()
+
+    global_importance = (
+        ModelExplainabilityService.global_feature_importance(model)
+    )
     importance_values = [
-        item["contribution"] for item in contributions
+        item["importance"]
+        for item in global_importance["features"]
     ]
 
     assert importance_values == sorted(
@@ -104,10 +102,33 @@ def test_random_forest_feature_importance_is_ranked():
         reverse=True,
     )
 
-    assert all(
-        item["impact"] == "globally_important"
-        for item in contributions
+
+def test_linear_regression_provides_local_contributions():
+    df = pd.DataFrame({
+        "age": [20, 25, 30, 35, 40, 45],
+        "spend": [100, 110, 150, 170, 200, 220],
+    })
+    model = Pipeline([
+        ("preprocessor", ColumnTransformer([
+            ("numeric", Pipeline([
+                ("imputer", SimpleImputer(strategy="median")),
+                ("scaler", StandardScaler()),
+            ]), ["age", "spend"]),
+        ])),
+        ("model", LinearRegression()),
+    ])
+    target = np.array([10, 12, 15, 20, 25, 28])
+    model.fit(df, target)
+
+    explanations = ModelExplainabilityService.explain_predictions(
+        model,
+        df.iloc[:1],
+        model.predict(df.iloc[:1]),
     )
+
+    assert explanations is not None
+    assert explanations[0]["method"] == "linear_regression_coefficients"
+    assert "not causal effects" in explanations[0]["interpretation"]
 
 
 def test_unsupported_model_returns_none():
@@ -115,8 +136,7 @@ def test_unsupported_model_returns_none():
 
     model.steps[-1] = (
         "model",
-        __import__("sklearn.linear_model", fromlist=["LinearRegression"])
-        .LinearRegression(),
+        DummyRegressor(),
     )
 
     predictions = np.array([1, 0])

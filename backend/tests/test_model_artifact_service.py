@@ -56,3 +56,10 @@ def test_missing_artifact():
         ModelArtifactService.load_model(
             "missing_model.joblib"
         )
+
+
+def test_artifact_loader_rejects_paths_outside_artifact_root(tmp_path):
+    outside_artifact = tmp_path / "outside.joblib"
+
+    with pytest.raises(ValueError, match="approved directory"):
+        ModelArtifactService.load_model(str(outside_artifact))

@@ -1,4 +1,5 @@
 
+import numpy as np
 import pandas as pd
 
 from sklearn.compose import ColumnTransformer
@@ -83,6 +84,11 @@ class SupervisedFeatureEngineering:
         numeric_columns = X.select_dtypes(
             include=["number"]
         ).columns.tolist()
+        if numeric_columns:
+            X[numeric_columns] = X[numeric_columns].replace(
+                [np.inf, -np.inf],
+                np.nan,
+            )
 
         categorical_columns = X.select_dtypes(
             include=["object", "category", "string", "bool"]
@@ -105,7 +111,13 @@ class SupervisedFeatureEngineering:
         if numeric_columns:
             numeric_pipeline = Pipeline(
                 steps=[
-                    ("imputer", SimpleImputer(strategy="median")),
+                    (
+                        "imputer",
+                        SimpleImputer(
+                            strategy="median",
+                            keep_empty_features=True,
+                        ),
+                    ),
                     ("scaler", StandardScaler()),
                 ]
             )
@@ -120,7 +132,8 @@ class SupervisedFeatureEngineering:
                     (
                         "imputer",
                         SimpleImputer(
-                            strategy="most_frequent"
+                            strategy="most_frequent",
+                            keep_empty_features=True,
                         ),
                     ),
                     (

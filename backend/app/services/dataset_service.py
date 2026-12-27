@@ -175,12 +175,32 @@ def delete_dataset(
     db: Session,
     dataset: Dataset
 ):
-    backend_directory = Path(__file__).resolve().parents[2]
+    upload_directory = get_upload_directory().resolve()
+    file_path = (
+        Path(__file__).resolve().parents[2] / dataset.storage_path
+    ).resolve()
+    try:
+        file_path.relative_to(upload_directory)
+    except ValueError as exc:
+        raise ValueError(
+            "Dataset file is outside the approved upload directory"
+        ) from exc
 
-    file_path = backend_directory / dataset.storage_path
-
-    db.delete(dataset)
-    db.commit()
-
+    quarantined_path = None
     if file_path.exists():
-        file_path.unlink()
+        quarantined_path = file_path.with_name(
+            f".{file_path.name}.{uuid.uuid4().hex}.deleting"
+        )
+        file_path.replace(quarantined_path)
+
+    try:
+        db.delete(dataset)
+        db.commit()
+    except Exception:
+        db.rollback()
+        if quarantined_path and quarantined_path.exists():
+            quarantined_path.replace(file_path)
+        raise
+
+    if quarantined_path and quarantined_path.exists():
+        quarantined_path.unlink()

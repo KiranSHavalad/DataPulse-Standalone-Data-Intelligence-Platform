@@ -47,6 +47,11 @@ def test_classification_training(classification_dataset):
 
     assert "accuracy" in result["best_metrics"]
     assert "f1_macro" in result["best_metrics"]
+    assert "balanced_accuracy" in result["best_metrics"]
+    assert "f1_weighted" in result["best_metrics"]
+    assert "confusion_matrix" in result["best_metrics"]
+    assert result["selection_metric"] == "f1_macro"
+    assert result["positive_class"] == "1"
 
     assert result["training_rows"] + result["testing_rows"] == 100
 
@@ -66,6 +71,27 @@ def test_regression_training(regression_dataset):
     assert "mae" in result["best_metrics"]
     assert "rmse" in result["best_metrics"]
     assert "r2" in result["best_metrics"]
+    assert "mse" in result["best_metrics"]
+    assert "explained_variance" in result["best_metrics"]
+    assert "mape" in result["best_metrics"]
+    assert "residual_statistics" in result["best_metrics"]
+
+
+def test_binary_threshold_tuning_uses_training_side_validation(
+    classification_dataset,
+):
+    result = ModelTrainingService.train_models(
+        classification_dataset,
+        "churn",
+        "classification",
+        tune_threshold=True,
+    )
+
+    assert 0.05 <= result["decision_threshold"] <= 0.95
+    assert result["threshold_tuning"]["method"] == (
+        "out_of_fold_training_predictions"
+    )
+    assert result["positive_class"] == "1"
 
 
 def test_invalid_problem_type(classification_dataset):
@@ -91,5 +117,19 @@ def test_small_dataset():
         ModelTrainingService.train_models(
             df,
             "churn",
+            "classification",
+        )
+
+
+def test_rare_class_is_rejected_when_training_split_cannot_support_cv():
+    df = pd.DataFrame({
+        "feature": list(range(100)),
+        "target": [0] * 98 + [1] * 2,
+    })
+
+    with pytest.raises(ValueError, match="at least 3 samples"):
+        ModelTrainingService.train_models(
+            df,
+            "target",
             "classification",
         )

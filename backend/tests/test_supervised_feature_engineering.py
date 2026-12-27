@@ -104,3 +104,16 @@ def test_no_usable_features():
             df,
             "churn",
         )
+
+
+def test_infinite_numeric_values_are_imputed_as_missing(sample_dataset):
+    sample_dataset.loc[0, "age"] = float("inf")
+    sample_dataset.loc[1, "age"] = float("-inf")
+    prepared = SupervisedFeatureEngineering.prepare_features(
+        sample_dataset,
+        "churn",
+    )
+
+    transformed = prepared["preprocessor"].fit_transform(prepared["X"])
+
+    assert pd.notna(transformed).all()

@@ -1,7 +1,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -12,14 +12,19 @@ from app.schemas.model_training import (
 from app.services.model_registry_service import ModelRegistryService
 from app.services.model_query_service import ModelQueryService
 from app.schemas.model_registry import (
+    ModelDeleteResponse,
     TrainedModelResponse,
     TrainedModelListResponse,
 )
 from app.schemas.model_prediction import (
+    ModelFeedbackRequest,
+    ModelPredictionHistoryItem,
+    ModelPredictionHistoryResponse,
     ModelPredictionRequest,
     ModelPredictionResponse,
 )
 from app.services.model_prediction_service import ModelPredictionService
+from app.services.model_monitoring_service import ModelMonitoringService
 
 
 router = APIRouter(
@@ -49,6 +54,9 @@ def train_dataset_model(
             dataset_id=dataset_id,
             target_column=request.target_column,
             problem_type=request.problem_type,
+            selection_metric=request.selection_metric,
+            tune_threshold=request.tune_threshold,
+            positive_class=request.positive_class,
         )
 
         return result
@@ -77,16 +85,10 @@ def train_dataset_model(
     response_model=TrainedModelListResponse
 )
 def list_trained_models(
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    if skip < 0 or limit < 1 or limit > 100:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid pagination parameters"
-        )
-
     result = ModelQueryService.list_models(
         db=db,
         skip=skip,
@@ -94,6 +96,28 @@ def list_trained_models(
     )
 
     return result
+
+
+@models_router.get(
+    "/{model_id}/versions",
+    response_model=TrainedModelListResponse,
+)
+def list_model_versions(
+    model_id: uuid.UUID,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    model = ModelQueryService.get_model(db, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Trained model not found")
+    total, items = ModelQueryService.list_versions(
+        db,
+        model,
+        skip=skip,
+        limit=limit,
+    )
+    return {"total": total, "items": items}
 
 
 @models_router.get(
@@ -115,24 +139,15 @@ def get_trained_model(
             detail="Trained model not found"
         )
 
-    return {
-        "id": str(trained_model.id),
-        "dataset_id": str(trained_model.dataset_id),
-        "model_name": trained_model.model_name,
-        "model_version": trained_model.model_version,
-        "problem_type": trained_model.problem_type,
-        "target_column": trained_model.target_column,
-        "feature_columns": trained_model.feature_columns,
-        "metrics": trained_model.metrics,
-        "training_rows": trained_model.training_rows,
-        "status": trained_model.status,
-        "error_message": trained_model.error_message,
-        "created_at": trained_model.created_at,
-        "trained_at": trained_model.trained_at,
-    }
-    
+    return trained_model
+
 
 @router.post(
+    "/{model_id}/predict",
+    response_model=ModelPredictionResponse,
+    deprecated=True,
+)
+@models_router.post(
     "/{model_id}/predict",
     response_model=ModelPredictionResponse
 )
@@ -146,6 +161,7 @@ def predict_with_model(
             db=db,
             model_id=model_id,
             records=request.records,
+            decision_threshold=request.decision_threshold,
         )
 
         return result
@@ -167,5 +183,107 @@ def predict_with_model(
             status_code=500,
             detail="Prediction failed"
         ) from exc
+
+
+@models_router.post(
+    "/{model_id}/activate",
+    response_model=TrainedModelResponse,
+)
+def activate_model(
+    model_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        model = ModelRegistryService.set_active(db, model_id, active=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if model is None:
+        raise HTTPException(status_code=404, detail="Trained model not found")
+    return model
+
+
+@models_router.post(
+    "/{model_id}/deactivate",
+    response_model=TrainedModelResponse,
+)
+def deactivate_model(
+    model_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        model = ModelRegistryService.set_active(db, model_id, active=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if model is None:
+        raise HTTPException(status_code=404, detail="Trained model not found")
+    return model
+
+
+@models_router.delete(
+    "/{model_id}",
+    response_model=ModelDeleteResponse,
+)
+def delete_model(
+    model_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        deleted = ModelRegistryService.delete_model(db, model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Trained model not found")
+    return {"message": "Model deleted successfully", "model_id": model_id}
+
+
+@models_router.get(
+    "/{model_id}/monitoring/history",
+    response_model=ModelPredictionHistoryResponse,
+)
+def list_model_monitoring_history(
+    model_id: uuid.UUID,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    if ModelQueryService.get_model(db, model_id) is None:
+        raise HTTPException(status_code=404, detail="Trained model not found")
+    total, items = ModelMonitoringService.list_history(
+        db,
+        model_id=model_id,
+        skip=skip,
+        limit=limit,
+    )
+    return {"total": total, "items": items}
+
+
+@models_router.post(
+    "/{model_id}/monitoring/history/{event_id}/feedback",
+    response_model=ModelPredictionHistoryItem,
+)
+def submit_model_feedback(
+    model_id: uuid.UUID,
+    event_id: uuid.UUID,
+    request: ModelFeedbackRequest,
+    db: Session = Depends(get_db),
+):
+    model = ModelQueryService.get_model(db, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Trained model not found")
+    try:
+        event = ModelMonitoringService.add_actual_values(
+            db,
+            model,
+            event_id,
+            request.actual_values,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if event is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Prediction history entry not found",
+        )
+    return event
 
 
