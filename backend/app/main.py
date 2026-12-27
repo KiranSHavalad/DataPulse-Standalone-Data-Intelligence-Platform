@@ -7,6 +7,8 @@ from app.core.config import settings
 from app.database.session import engine
 from app.api.datasets import router as datasets_router
 from app.api.cleaning import router as cleaning_router
+from app.api.models import router as model_training_router
+from app.api.models import models_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -26,6 +28,16 @@ app.include_router(
 
 app.include_router(
     datasets_router,
+    prefix=settings.API_V1_PREFIX
+)
+
+app.include_router(
+    model_training_router,
+    prefix=settings.API_V1_PREFIX
+)
+
+app.include_router(
+    models_router,
     prefix=settings.API_V1_PREFIX
 )
 
