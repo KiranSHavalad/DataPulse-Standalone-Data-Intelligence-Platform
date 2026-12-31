@@ -180,6 +180,12 @@ The frontend reads `VITE_API_URL` from `.env`. During Vite development, `/api`
 requests are proxied to that URL's origin, avoiding browser CORS issues. The
 default local API URL is `http://127.0.0.1:8000/api/v1`.
 
+The backend permits the local Vite origins and the production Vercel origin
+above. Set `CORS_ORIGINS` on the backend host to a comma-separated list of
+exact frontend origins (scheme and hostname, without a trailing slash) when
+using a different production or preview domain. Redeploy the backend after
+changing this setting.
+
 ## Security and remaining production work
 
 Uploads are restricted to CSV/XLSX, use generated storage names, and enforce
